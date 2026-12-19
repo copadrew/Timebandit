@@ -67,6 +67,7 @@
   .cam video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1);display:block;}
   .cam .oval{position:absolute;left:50%;top:46%;width:62%;height:66%;transform:translate(-50%,-50%);border:3px dashed rgba(255,255,255,.7);border-radius:50%;pointer-events:none;}
   .cam .hint{position:absolute;left:0;right:0;bottom:10px;text-align:center;font-size:13px;color:#fff;text-shadow:0 1px 4px #000;}
+  @media (pointer:fine){ .cam{aspect-ratio:4/3;} .cam .oval{width:42%;height:80%;top:48%;} }
   .shutter{width:78px;height:78px;border-radius:50%;border:5px solid var(--ink);background:var(--hot);margin:0 auto 18px;display:block;cursor:pointer;box-shadow:0 0 0 4px var(--hot-d);}
   .shutter:active{transform:scale(.94);}
 </style>
@@ -99,6 +100,7 @@
     <section class="screen" id="s-cam">
       <div class="cam"><video id="video" playsinline muted autoplay></video><div class="oval"></div><div class="hint">Line your face up in the oval · look straight ahead</div></div>
       <button class="shutter" id="shutter" aria-label="Take photo" onclick="snap()"></button>
+      <button class="btn ghost" id="switchCam" style="display:none" onclick="switchCam()">Switch Camera</button>
       <button class="btn ghost" onclick="stopCam(); show('s-start')">Cancel</button>
     </section>
 
@@ -125,7 +127,7 @@
     </section>
 
   </main>
-  <footer>FACE SCORE · DCLabs LLC · for fun only, not a real judgement of anyone<br>photos stay on your phone: nothing is uploaded or saved</footer>
+  <footer>FACE SCORE · DCLabs LLC · for fun only, not a real judgement of anyone<br>photos stay on your device: nothing is uploaded or saved</footer>
 </div>
 
 <script>
@@ -150,19 +152,58 @@ function loadModels(){
   return modelsReady;
 }
 
-let stream = null;
-async function openCam(){
-  if(!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) return pick("user"); // old browser: phone camera app
-  try{
-    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 1280 } }, audio: false });
-  }catch(e){
-    if(e && (e.name === "NotAllowedError" || e.name === "SecurityError"))
-      return fail("Camera blocked", "Face Score needs camera permission. Tap the lock icon next to the web address, allow Camera, then try again. Or use Choose a Photo.");
-    return pick("user"); // no usable camera stream: fall back to the phone camera app
+let stream = null, camIds = [], camIdx = 0;
+const isPhone = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+
+async function getStream(deviceId){
+  const size = { width: { ideal: 1280 }, height: { ideal: 960 } };
+  const tries = deviceId
+    ? [{ video: { deviceId: { exact: deviceId }, ...size } }]
+    : [{ video: { facingMode: "user", ...size } }, { video: true }]; // plain {video:true} for webcams that reject the first ask
+  let err;
+  for(const c of tries){
+    try{ return await navigator.mediaDevices.getUserMedia({ ...c, audio: false }); }
+    catch(e){ err = e; if(e && (e.name === "NotAllowedError" || e.name === "SecurityError")) break; }
   }
+  throw err;
+}
+
+function camError(e){
+  const n = e && e.name;
+  if(n === "NotAllowedError" || n === "SecurityError")
+    return fail("Camera blocked", isPhone
+      ? "Face Score needs camera permission. Tap the lock icon next to the web address, allow Camera, then try again. Or use Choose a Photo."
+      : "Face Score needs camera permission. Click the camera or lock icon in the address bar, choose Allow, then try again. On Windows, also check Settings > Privacy & security > Camera and make sure camera access is on for your browser.");
+  if(n === "NotReadableError" || n === "TrackStartError" || n === "AbortError")
+    return fail("Camera is busy", "Another app is using the camera (Teams, Zoom, Skype, the Camera app…). Close it, then try again.");
+  if(n === "NotFoundError" || n === "DevicesNotFoundError" || n === "OverconstrainedError")
+    return fail("No camera found", "This device doesn't seem to have a camera turned on. Plug in or enable a webcam, or use Choose a Photo.");
+  return fail("Camera didn't start", ((e && e.message) || String(e)) + " Try reloading the page, or use Choose a Photo.");
+}
+
+async function openCam(deviceId){
+  if(!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)){
+    if(isPhone) return pick("user"); // old phone browser: hand off to the camera app
+    return fail("Camera not supported", "This browser can't use the camera. Try Chrome or Edge, or use Choose a Photo.");
+  }
+  if(!window.isSecureContext) return fail("Camera needs https", "Open Face Score from its https:// address to use the camera.");
+  stopCam();
+  try{ stream = await getStream(deviceId); }
+  catch(e){ return camError(e); }
+  try{
+    camIds = (await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind === "videoinput").map(d=>d.deviceId);
+    const cur = stream.getVideoTracks()[0].getSettings().deviceId;
+    camIdx = Math.max(0, camIds.indexOf(cur));
+  }catch(_){ camIds = []; }
+  document.getElementById("switchCam").style.display = camIds.length > 1 ? "" : "none";
   const v = document.getElementById("video");
   v.srcObject = stream; show("s-cam");
   try{ await v.play(); }catch(_){}
+}
+function switchCam(){
+  if(camIds.length < 2) return;
+  camIdx = (camIdx + 1) % camIds.length;
+  openCam(camIds[camIdx]);
 }
 function stopCam(){
   if(stream) stream.getTracks().forEach(t=>t.stop());
