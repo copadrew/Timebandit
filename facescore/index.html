@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#16130f">
+<title>Face Score</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600;700&family=Archivo:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="vendor/face-api.js"></script>
+<script src="score.js"></script>
+<style>
+  :root{
+    --bg:#16130f; --panel:#1f1b16; --panel2:#27221b; --line:#3a3229;
+    --hot:#ff3d7f; --hot-d:#c92a60; --amber:#ffb000; --orange:#ff5a00;
+    --ink:#f4ede2; --mute:#a99b87; --green:#34c759;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:'Archivo',sans-serif;}
+  body{min-height:100vh;background-image:radial-gradient(circle at 50% -10%, rgba(255,61,127,.14), transparent 55%);}
+  .wrap{max-width:560px;margin:0 auto;min-height:100vh;display:flex;flex-direction:column;}
+  header{padding:18px 16px 14px;border-bottom:2px solid var(--line);display:flex;align-items:center;gap:12px;}
+  .badge{width:42px;height:42px;flex:none;border-radius:50%;background:var(--hot);display:grid;place-items:center;font-family:'Oswald';font-weight:700;font-size:20px;color:#2a0614;box-shadow:0 6px 16px rgba(255,61,127,.4);}
+  .wordmark{font-family:'Oswald';font-weight:700;line-height:1;}
+  .wordmark .t{font-size:23px;text-transform:uppercase;letter-spacing:.5px;}
+  .wordmark .s{font-size:11px;letter-spacing:3px;color:var(--mute);text-transform:uppercase;font-family:'Archivo';font-weight:600;}
+  main{flex:1;padding:22px 16px 40px;}
+  .screen{display:none;}
+  .screen.on{display:block;animation:rise .3s ease both;}
+  @keyframes rise{from{opacity:0;transform:translateY(10px);}to{opacity:1;transform:none;}}
+  h1{font-family:'Oswald';font-weight:600;font-size:28px;margin:0 0 8px;text-transform:uppercase;letter-spacing:.5px;}
+  h2{font-family:'Oswald';font-weight:500;font-size:15px;letter-spacing:2px;color:var(--amber);text-transform:uppercase;margin:26px 0 12px;}
+  p.lead{color:var(--mute);font-size:15px;line-height:1.55;margin:0 0 18px;}
+  .btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;border:none;border-radius:13px;font-family:'Oswald';font-weight:600;font-size:20px;letter-spacing:.6px;text-transform:uppercase;padding:18px;cursor:pointer;color:#2a0614;background:var(--hot);box-shadow:0 6px 0 var(--hot-d);transition:transform .07s, box-shadow .07s;margin-bottom:14px;}
+  .btn:active{transform:translateY(4px);box-shadow:0 2px 0 var(--hot-d);}
+  .btn.ghost{background:var(--panel2);color:var(--ink);box-shadow:0 6px 0 #1a1611;}
+  .btn:disabled{opacity:.4;box-shadow:none;transform:none;cursor:not-allowed;}
+  .ack{display:flex;gap:14px;align-items:flex-start;background:var(--panel);border:2px solid var(--line);border-radius:12px;padding:16px;margin:0 0 18px;cursor:pointer;}
+  .ack input{width:26px;height:26px;flex:none;margin-top:2px;accent-color:var(--hot);}
+  .ack span{font-size:14px;line-height:1.45;}
+  .fine{background:var(--panel);border-left:3px solid var(--amber);border-radius:0 10px 10px 0;padding:12px 14px;font-size:13px;line-height:1.55;color:var(--mute);margin:0 0 18px;}
+  .stage{position:relative;border-radius:16px;overflow:hidden;background:#000;margin:0 0 18px;}
+  .stage canvas{display:block;width:100%;height:auto;}
+  .scorecard{text-align:center;background:linear-gradient(135deg,var(--hot),var(--orange));border-radius:18px;padding:22px 16px;margin:0 0 16px;color:#2a0614;box-shadow:0 10px 26px rgba(255,61,127,.3);}
+  .scorecard .num{font-family:'Oswald';font-weight:700;font-size:76px;line-height:1;font-variant-numeric:tabular-nums;}
+  .scorecard .num small{font-size:28px;opacity:.7;}
+  .scorecard .ttl{font-family:'Oswald';font-weight:600;font-size:22px;text-transform:uppercase;letter-spacing:1px;margin-top:6px;}
+  .scorecard .sub{font-size:12px;opacity:.75;margin-top:6px;letter-spacing:.5px;}
+  .warn{background:rgba(255,176,0,.12);border:1px solid var(--amber);border-radius:12px;padding:12px 14px;font-size:14px;line-height:1.45;margin:0 0 16px;}
+  .metric{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:13px 14px;margin:0 0 10px;}
+  .metric .top{display:flex;justify-content:space-between;align-items:baseline;gap:10px;}
+  .metric .top b{font-family:'Oswald';font-size:17px;letter-spacing:.5px;}
+  .metric .top span{font-family:'Oswald';font-size:20px;color:var(--hot);}
+  .bar{height:8px;background:var(--panel2);border-radius:5px;overflow:hidden;margin:8px 0;}
+  .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--hot),var(--amber));border-radius:5px;}
+  .metric .about{font-size:13px;color:var(--mute);line-height:1.45;}
+  .spinner{width:54px;height:54px;border-radius:50%;border:5px solid var(--panel2);border-top-color:var(--hot);margin:40px auto 18px;animation:spin 1s linear infinite;}
+  @keyframes spin{to{transform:rotate(360deg);}}
+  .center{text-align:center;}
+  .row{display:flex;gap:10px;}
+  .navlink{background:none;border:none;color:var(--amber);font-family:'Archivo';font-weight:700;font-size:14px;cursor:pointer;padding:6px;text-decoration:underline;}
+  .tag{display:inline-block;font-family:'Oswald';font-size:11px;letter-spacing:2px;text-transform:uppercase;color:var(--hot);border:1px solid var(--hot-d);border-radius:6px;padding:3px 9px;margin-bottom:12px;}
+  footer{padding:16px;border-top:1px solid var(--line);text-align:center;color:var(--mute);font-size:11px;letter-spacing:.5px;line-height:1.5;}
+  input[type=file]{display:none;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="badge">FS</div>
+    <div class="wordmark"><div class="t">Face Score</div><div class="s">Just for fun</div></div>
+  </header>
+  <main>
+
+    <!-- START -->
+    <section class="screen on" id="s-start">
+      <span class="tag">For amusement only</span>
+      <h1>How "classic" is your face?</h1>
+      <p class="lead">Snap a selfie and the app maps 68 points on your face, then checks them against old-school beauty rules: symmetry, the rule of fifths, facial thirds and the golden ratio.</p>
+      <div class="fine"><b>This is a toy, not science.</b> No app can measure how attractive someone is. These rules come from art and folklore, not research, and plenty of famous faces break all of them. The photo is checked on your phone and is never uploaded or saved.</div>
+      <p class="lead" style="font-size:14px"><b style="color:var(--ink)">Best results:</b> face the camera straight on, relaxed face (a big smile stretches the mouth), good light, hair off the face.</p>
+      <label class="ack">
+        <input type="checkbox" id="ok">
+        <span>This is my face, or the person agreed to it. Everyone scored is 18 or older.</span>
+      </label>
+      <button class="btn" id="selfieBtn" disabled onclick="pick('user')">Take a Selfie</button>
+      <button class="btn ghost" id="uploadBtn" disabled onclick="pick()">Choose a Photo</button>
+      <input type="file" id="file" accept="image/*">
+    </section>
+
+    <!-- WORKING -->
+    <section class="screen" id="s-work">
+      <div class="spinner"></div>
+      <p class="lead center" id="workMsg">Mapping your face…</p>
+    </section>
+
+    <!-- RESULT -->
+    <section class="screen" id="s-result">
+      <div class="stage"><canvas id="view"></canvas></div>
+      <div id="resultBody"></div>
+      <button class="btn" onclick="saveCard()">Save Result Card</button>
+      <button class="btn ghost" onclick="again()">Try Another Photo</button>
+    </section>
+
+    <!-- ERROR -->
+    <section class="screen" id="s-error">
+      <span class="tag">Hmm</span>
+      <h1 id="errTitle">No face found</h1>
+      <p class="lead" id="errMsg"></p>
+      <button class="btn" onclick="again()">Try Another Photo</button>
+    </section>
+
+  </main>
+  <footer>FACE SCORE · DCLabs LLC · for fun only, not a real judgement of anyone<br>photos stay on your phone: nothing is uploaded or saved</footer>
+</div>
+
+<script>
+const F = window.FaceScore;
+const MAX_SIDE = 1024;
+let modelsReady = null, last = null;
+
+function show(id){ document.querySelectorAll(".screen").forEach(s=>s.classList.remove("on")); document.getElementById(id).classList.add("on"); window.scrollTo(0,0); }
+function esc(s){ return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+
+const ok = document.getElementById("ok");
+ok.addEventListener("change", ()=>{
+  selfieBtn.disabled = uploadBtn.disabled = !ok.checked;
+  if(ok.checked) loadModels(); // start downloading while they line up the shot
+});
+
+function loadModels(){
+  if(!modelsReady) modelsReady = Promise.all([
+    faceapi.nets.tinyFaceDetector.loadFromUri("models"),
+    faceapi.nets.faceLandmark68Net.loadFromUri("models")
+  ]).catch(e=>{ modelsReady = null; throw e; });
+  return modelsReady;
+}
+
+function pick(facing){
+  const f = document.getElementById("file");
+  if(facing) f.setAttribute("capture", facing); else f.removeAttribute("capture");
+  f.value = ""; f.click();
+}
+document.getElementById("file").addEventListener("change", e=>{
+  const file = e.target.files[0]; if(file) run(file);
+});
+
+function readImage(file){
+  return new Promise((resolve,reject)=>{
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = ()=>{ URL.revokeObjectURL(url); resolve(img); };
+    img.onerror = ()=>{ URL.revokeObjectURL(url); reject(new Error("That file isn't a photo this browser can open.")); };
+    img.src = url;
+  });
+}
+
+async function run(file){
+  show("s-work"); document.getElementById("workMsg").textContent = "Mapping your face…";
+  try{
+    const img = await readImage(file);
+    const k = Math.min(1, MAX_SIDE/Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement("canvas");
+    c.width = Math.round(img.naturalWidth*k); c.height = Math.round(img.naturalHeight*k);
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    await loadModels();
+    const found = await faceapi.detectAllFaces(c, new faceapi.TinyFaceDetectorOptions({ inputSize: 512, scoreThreshold: 0.4 })).withFaceLandmarks();
+    if(!found.length) return fail("No face found", "Try a brighter photo, facing the camera, with the whole face in the shot.");
+    found.sort((a,b)=>b.detection.box.area - a.detection.box.area);
+    const face = found[0];
+    if(face.detection.box.width < 80) return fail("Face too small", "Move closer, or crop the photo so the face fills more of it.");
+    const pts = face.landmarks.positions.map(p=>({x:p.x, y:p.y}));
+    const r = F.analyze(pts);
+    last = { canvas: c, pts, r, box: face.detection.box, many: found.length };
+    drawView(); renderResult(); show("s-result");
+  }catch(e){
+    fail("Something went wrong", (e && e.message ? e.message : String(e)) + " Check your signal the first time you use the app, then try again.");
+  }
+}
+
+function fail(title, msg){
+  document.getElementById("errTitle").textContent = title;
+  document.getElementById("errMsg").textContent = msg;
+  show("s-error");
+}
+
+// Crop around the face and draw the landmark map on top.
+function drawView(){
+  const { canvas: src, pts, box } = last;
+  const pad = box.width*0.45;
+  const x0 = Math.max(0, box.x-pad), y0 = Math.max(0, box.y-pad*1.2);
+  const x1 = Math.min(src.width, box.x+box.width+pad), y1 = Math.min(src.height, box.y+box.height+pad);
+  const v = document.getElementById("view"), s = Math.min(2, 900/(x1-x0));
+  v.width = Math.round((x1-x0)*s); v.height = Math.round((y1-y0)*s);
+  const g = v.getContext("2d");
+  g.drawImage(src, x0, y0, x1-x0, y1-y0, 0, 0, v.width, v.height);
+  const P = i=>[(pts[i].x-x0)*s, (pts[i].y-y0)*s];
+  const lw = Math.max(1.5, v.width/320);
+  g.lineWidth = lw; g.lineJoin = "round";
+  const path = (ids, close)=>{ g.beginPath(); ids.forEach((i,k)=>{ const [x,y]=P(i); k? g.lineTo(x,y) : g.moveTo(x,y); }); if(close) g.closePath(); g.stroke(); };
+  const range = (a,b)=>Array.from({length:b-a+1},(_,i)=>a+i);
+  g.strokeStyle = "rgba(255,61,127,.85)";
+  path(range(0,16)); path(range(17,21)); path(range(22,26)); path(range(27,30)); path(range(31,35));
+  path(range(36,41),true); path(range(42,47),true); path(range(48,59),true); path(range(60,67),true);
+  // midline through the bridge of the nose and the chin
+  const [ax,ay]=P(27), [bx,by]=P(8), dx=bx-ax, dy=by-ay;
+  g.setLineDash([lw*4, lw*3]); g.strokeStyle = "rgba(255,176,0,.9)";
+  g.beginPath(); g.moveTo(ax-dx*0.35, ay-dy*0.35); g.lineTo(bx+dx*0.08, by+dy*0.08); g.stroke(); g.setLineDash([]);
+  g.fillStyle = "#fff";
+  pts.forEach((_,i)=>{ const [x,y]=P(i); g.beginPath(); g.arc(x,y,lw*1.1,0,Math.PI*2); g.fill(); });
+}
+
+function renderResult(){
+  const { r, many } = last;
+  let h = `<div class="scorecard"><div class="num">${r.overall.toFixed(1)}<small>/10</small></div>
+    <div class="ttl">${esc(r.title)}</div><div class="sub">Classic-proportions score · for fun only</div></div>`;
+  if(r.pose.warning) h += `<div class="warn">${esc(r.pose.warning)}</div>`;
+  if(many > 1) h += `<div class="warn">${many} faces found. This scored the biggest one.</div>`;
+  h += `<h2>The breakdown</h2>` + r.metrics.map(m=>`<div class="metric">
+      <div class="top"><b>${esc(m.label)}</b><span>${m.score.toFixed(1)}</span></div>
+      <div class="bar"><i style="width:${Math.max(3, m.score*10)}%"></i></div>
+      <div class="about">${esc(m.about)} ${m.key==="symmetry" ? `Yours: ${m.value}% off.` : `Yours: ${m.value} (target: ${m.target}).`}</div>
+    </div>`).join("");
+  h += `<div class="fine">Symmetry counts double. Targets are the classic rules adjusted for where the face map puts eye corners, nostrils and jaw. Lighting, camera lens, head angle and expression all move these numbers, so the same face can score differently in two photos. None of this says anything about how attractive a person really is.</div>`;
+  document.getElementById("resultBody").innerHTML = h;
+}
+
+// A shareable card: face map + score. Built on the phone and handed to the share sheet or saved.
+function saveCard(){
+  const v = document.getElementById("view"), W = 1080, pad = 60;
+  const photoH = Math.round((W-pad*2) * v.height / v.width);
+  const c = document.createElement("canvas"); c.width = W; c.height = photoH + 560;
+  const g = c.getContext("2d");
+  g.fillStyle = "#16130f"; g.fillRect(0,0,W,c.height);
+  g.drawImage(v, pad, pad, W-pad*2, photoH);
+  const grad = g.createLinearGradient(0,0,W,0); grad.addColorStop(0,"#ff3d7f"); grad.addColorStop(1,"#ff5a00");
+  let y = pad + photoH + 40;
+  g.fillStyle = grad; g.fillRect(pad, y, W-pad*2, 230);
+  g.fillStyle = "#2a0614"; g.textAlign = "center";
+  g.font = "700 130px Oswald, 'Arial Narrow', sans-serif"; g.fillText(last.r.overall.toFixed(1) + "/10", W/2, y+140);
+  g.font = "600 44px Oswald, 'Arial Narrow', sans-serif"; g.fillText(last.r.title.toUpperCase(), W/2, y+200);
+  y += 290; g.textAlign = "left"; g.font = "500 34px Archivo, Arial, sans-serif";
+  last.r.metrics.forEach((m,i)=>{
+    const col = i%2, row = i>>1, x = pad + col*((W-pad*2)/2), yy = y + row*62;
+    g.fillStyle = "#a99b87"; g.fillText(m.label, x, yy);
+    g.fillStyle = "#ff3d7f"; g.fillText(m.score.toFixed(1), x + 330, yy);
+  });
+  g.fillStyle = "#a99b87"; g.font = "400 26px Archivo, Arial, sans-serif"; g.textAlign = "center";
+  g.fillText("Face Score · just for fun, not science", W/2, c.height - 30);
+  c.toBlob(async blob=>{
+    const file = new File([blob], "face-score.png", { type: "image/png" });
+    if(navigator.canShare && navigator.canShare({ files: [file] })){
+      try{ await navigator.share({ files: [file], title: "My Face Score" }); return; }catch(e){ if(e.name==="AbortError") return; }
+    }
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "face-score.png";
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href), 2000);
+  }, "image/png");
+}
+
+function again(){ last = null; document.getElementById("view").width = 0; show("s-start"); }
+</script>
+</body>
+</html>
