@@ -63,6 +63,12 @@
   .tag{display:inline-block;font-family:'Oswald';font-size:11px;letter-spacing:2px;text-transform:uppercase;color:var(--hot);border:1px solid var(--hot-d);border-radius:6px;padding:3px 9px;margin-bottom:12px;}
   footer{padding:16px;border-top:1px solid var(--line);text-align:center;color:var(--mute);font-size:11px;letter-spacing:.5px;line-height:1.5;}
   input[type=file]{display:none;}
+  .cam{position:relative;border-radius:18px;overflow:hidden;background:#000;margin:0 0 16px;aspect-ratio:3/4;}
+  .cam video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1);display:block;}
+  .cam .oval{position:absolute;left:50%;top:46%;width:62%;height:66%;transform:translate(-50%,-50%);border:3px dashed rgba(255,255,255,.7);border-radius:50%;pointer-events:none;}
+  .cam .hint{position:absolute;left:0;right:0;bottom:10px;text-align:center;font-size:13px;color:#fff;text-shadow:0 1px 4px #000;}
+  .shutter{width:78px;height:78px;border-radius:50%;border:5px solid var(--ink);background:var(--hot);margin:0 auto 18px;display:block;cursor:pointer;box-shadow:0 0 0 4px var(--hot-d);}
+  .shutter:active{transform:scale(.94);}
 </style>
 </head>
 <body>
@@ -84,9 +90,16 @@
         <input type="checkbox" id="ok">
         <span>This is my face, or the person agreed to it. Everyone scored is 18 or older.</span>
       </label>
-      <button class="btn" id="selfieBtn" disabled onclick="pick('user')">Take a Selfie</button>
+      <button class="btn" id="selfieBtn" disabled onclick="openCam()">Take a Selfie</button>
       <button class="btn ghost" id="uploadBtn" disabled onclick="pick()">Choose a Photo</button>
       <input type="file" id="file" accept="image/*">
+    </section>
+
+    <!-- CAMERA -->
+    <section class="screen" id="s-cam">
+      <div class="cam"><video id="video" playsinline muted autoplay></video><div class="oval"></div><div class="hint">Line your face up in the oval · look straight ahead</div></div>
+      <button class="shutter" id="shutter" aria-label="Take photo" onclick="snap()"></button>
+      <button class="btn ghost" onclick="stopCam(); show('s-start')">Cancel</button>
     </section>
 
     <!-- WORKING -->
@@ -137,6 +150,37 @@ function loadModels(){
   return modelsReady;
 }
 
+let stream = null;
+async function openCam(){
+  if(!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) return pick("user"); // old browser: phone camera app
+  try{
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 1280 } }, audio: false });
+  }catch(e){
+    if(e && (e.name === "NotAllowedError" || e.name === "SecurityError"))
+      return fail("Camera blocked", "Face Score needs camera permission. Tap the lock icon next to the web address, allow Camera, then try again. Or use Choose a Photo.");
+    return pick("user"); // no usable camera stream: fall back to the phone camera app
+  }
+  const v = document.getElementById("video");
+  v.srcObject = stream; show("s-cam");
+  try{ await v.play(); }catch(_){}
+}
+function stopCam(){
+  if(stream) stream.getTracks().forEach(t=>t.stop());
+  stream = null; document.getElementById("video").srcObject = null;
+}
+function snap(){
+  const v = document.getElementById("video");
+  if(!v.videoWidth) return;
+  const c = document.createElement("canvas");
+  c.width = v.videoWidth; c.height = v.videoHeight;
+  const g = c.getContext("2d");
+  g.translate(c.width, 0); g.scale(-1, 1); // keep the photo the same way round as the preview
+  g.drawImage(v, 0, 0);
+  stopCam();
+  run(c);
+}
+document.addEventListener("visibilitychange", ()=>{ if(document.hidden && stream){ stopCam(); show("s-start"); } });
+
 function pick(facing){
   const f = document.getElementById("file");
   if(facing) f.setAttribute("capture", facing); else f.removeAttribute("capture");
@@ -155,13 +199,14 @@ function readImage(file){
   });
 }
 
-async function run(file){
+async function run(src){
   show("s-work"); document.getElementById("workMsg").textContent = "Mapping your face…";
   try{
-    const img = await readImage(file);
-    const k = Math.min(1, MAX_SIDE/Math.max(img.naturalWidth, img.naturalHeight));
+    const img = src instanceof HTMLCanvasElement ? src : await readImage(src);
+    const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+    const k = Math.min(1, MAX_SIDE/Math.max(iw, ih));
     const c = document.createElement("canvas");
-    c.width = Math.round(img.naturalWidth*k); c.height = Math.round(img.naturalHeight*k);
+    c.width = Math.round(iw*k); c.height = Math.round(ih*k);
     c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
     await loadModels();
     const found = await faceapi.detectAllFaces(c, new faceapi.TinyFaceDetectorOptions({ inputSize: 512, scoreThreshold: 0.4 })).withFaceLandmarks();
