@@ -63,6 +63,14 @@
   .tag{display:inline-block;font-family:'Oswald';font-size:11px;letter-spacing:2px;text-transform:uppercase;color:var(--hot);border:1px solid var(--hot-d);border-radius:6px;padding:3px 9px;margin-bottom:12px;}
   footer{padding:16px;border-top:1px solid var(--line);text-align:center;color:var(--mute);font-size:11px;letter-spacing:.5px;line-height:1.5;}
   input[type=file]{display:none;}
+  #printArea{display:none;}
+  @media print{
+    @page{ margin:0.5in; }
+    html,body{background:#fff !important;}
+    body > *:not(#printArea){display:none !important;}
+    #printArea{display:block !important;text-align:center;}
+    #printArea img{max-width:100%;max-height:9.5in;object-fit:contain;}
+  }
   .cam{position:relative;border-radius:18px;overflow:hidden;background:#000;margin:0 0 16px;aspect-ratio:3/4;}
   .cam video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1);display:block;}
   .cam .oval{position:absolute;left:50%;top:46%;width:62%;height:66%;transform:translate(-50%,-50%);border:3px dashed rgba(255,255,255,.7);border-radius:50%;pointer-events:none;}
@@ -115,6 +123,7 @@
       <div class="stage"><canvas id="view"></canvas></div>
       <div id="resultBody"></div>
       <button class="btn" onclick="saveCard()">Save Result Card</button>
+      <button class="btn ghost" onclick="printCard()">Print Score Card</button>
       <button class="btn ghost" onclick="again()">Try Another Photo</button>
     </section>
 
@@ -129,6 +138,8 @@
   </main>
   <footer>FACE SCORE · DCLabs LLC · for fun only, not a real judgement of anyone<br>photos stay on your device: nothing is uploaded or saved</footer>
 </div>
+
+<div id="printArea"></div>
 
 <script>
 const F = window.FaceScore;
@@ -312,12 +323,14 @@ function renderResult(){
 }
 
 // A shareable card: face map + score. Built on the phone and handed to the share sheet or saved.
-function saveCard(){
+// paper = true: white background for printing (saves ink)
+function buildCard(paper){
   const v = document.getElementById("view"), W = 1080, pad = 60;
   const photoH = Math.round((W-pad*2) * v.height / v.width);
-  const c = document.createElement("canvas"); c.width = W; c.height = photoH + 560;
+  const c = document.createElement("canvas"); c.width = W; c.height = photoH + 620;
   const g = c.getContext("2d");
-  g.fillStyle = "#16130f"; g.fillRect(0,0,W,c.height);
+  const bg = paper ? "#ffffff" : "#16130f", mute = paper ? "#555049" : "#a99b87";
+  g.fillStyle = bg; g.fillRect(0,0,W,c.height);
   g.drawImage(v, pad, pad, W-pad*2, photoH);
   const grad = g.createLinearGradient(0,0,W,0); grad.addColorStop(0,"#ff3d7f"); grad.addColorStop(1,"#ff5a00");
   let y = pad + photoH + 40;
@@ -328,11 +341,26 @@ function saveCard(){
   y += 290; g.textAlign = "left"; g.font = "500 34px Archivo, Arial, sans-serif";
   last.r.metrics.forEach((m,i)=>{
     const col = i%2, row = i>>1, x = pad + col*((W-pad*2)/2), yy = y + row*62;
-    g.fillStyle = "#a99b87"; g.fillText(m.label, x, yy);
-    g.fillStyle = "#ff3d7f"; g.fillText(m.score.toFixed(1), x + 330, yy);
+    g.fillStyle = mute; g.fillText(m.label, x, yy);
+    g.fillStyle = paper ? "#c92a60" : "#ff3d7f"; g.fillText(m.score.toFixed(1), x + 330, yy);
   });
-  g.fillStyle = "#a99b87"; g.font = "400 26px Archivo, Arial, sans-serif"; g.textAlign = "center";
+  g.fillStyle = mute; g.font = "400 26px Archivo, Arial, sans-serif"; g.textAlign = "center";
   g.fillText("Face Score · just for fun, not science", W/2, c.height - 30);
+  return c;
+}
+
+function printCard(){
+  const area = document.getElementById("printArea");
+  const img = new Image();
+  img.alt = "Face Score result card";
+  img.onload = ()=> setTimeout(()=>window.print(), 100);
+  area.innerHTML = ""; area.appendChild(img);
+  img.src = buildCard(true).toDataURL("image/png");
+}
+window.addEventListener("afterprint", ()=>{ document.getElementById("printArea").innerHTML = ""; });
+
+function saveCard(){
+  const c = buildCard(false);
   c.toBlob(async blob=>{
     const file = new File([blob], "face-score.png", { type: "image/png" });
     if(navigator.canShare && navigator.canShare({ files: [file] })){
